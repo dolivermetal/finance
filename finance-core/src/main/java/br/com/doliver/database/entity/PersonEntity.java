@@ -70,6 +70,14 @@ public class PersonEntity implements Person {
         this.validate();
     }
 
+    public PersonEntity(final UUID code, final String name, final LocalDateTime creationDate) {
+        this.code = code;
+        this.name = name;
+        this.creationDate = creationDate;
+
+        this.validate();
+    }
+
     private void validate() {
         if (Objects.isNull(this.name) || this.name.isEmpty()) {
             throw new IllegalArgumentException("name can't be null or empty");

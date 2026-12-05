@@ -40,7 +40,7 @@ Se documento e código divergirem, o código vence. Cite a divergência.
 | Service | `finance-core` | Orquestra repositórios e regras de aplicação |
 | Domain | `finance-core` | Interfaces de domínio |
 | Entity | `finance-core` | JPA + validação no construtor |
-| Repository | `finance-core` | Spring Data `CrudRepository` ou `EntityManager` |
+| Repository | `finance-core` | Spring Data JPA (`JpaRepository`/`CrudRepository`) |
 | SQL | `finance-core` | Criação manual de schema PostgreSQL/Oracle |
 
 ## Modelo de domínio
@@ -67,7 +67,7 @@ Outbox (evento, sem FK)
 AccountController.create
   -> AccountForm.asAccount()                 # adapter implementa Account
   -> AccountService.create(account, personCode)
-  -> PersonRepository.findByCode(personCode)
+  -> PersonSpringDataRepository.findByCode(personCode)
   -> new AccountEntity(account, person)
   -> AccountRepository.save(entity)
   -> new AccountResponse(account)
@@ -75,9 +75,10 @@ AccountController.create
 
 ## Contratos que costumam confundir
 
-- `PersonForm` usa camelCase (`code`, `name`).
+- `PersonForm` e os forms de auth usam camelCase (`name`, `login`, `password`).
 - `AccountForm` e `OutboxForm` usam snake_case (`person_code`).
 - Respostas usam camelCase.
+- Todas as rotas exigem bearer token, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth/logout`.
 - `OutboxResponse` tem campo `datCreation` e preenche `integrationStatus` com metadata por engano.
 - `GET /outbox/{id}` devolve 500 quando não encontra, não 404.
 - `GET /accounts` devolve `[]` quando vazio; o branch 404 é inalcançável.

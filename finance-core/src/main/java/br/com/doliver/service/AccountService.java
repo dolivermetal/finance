@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 import br.com.doliver.database.entity.AccountEntity;
 import br.com.doliver.database.entity.PersonEntity;
 import br.com.doliver.database.repository.AccountRepository;
-import br.com.doliver.database.repository.PersonRepository;
+import br.com.doliver.database.repository.impl.PersonSpringDataRepository;
 import br.com.doliver.domain.Account;
 
 @Slf4j
@@ -20,7 +20,7 @@ public class AccountService {
 
     private final AccountRepository repository;
 
-    private final PersonRepository personRepository;
+    private final PersonSpringDataRepository personRepository;
 
     public Account create(final Account account, final UUID personCode) {
         log.info("msg=saving account on database, account={}", account);

@@ -21,6 +21,8 @@ dependencies {
     // Spring
     implementation("org.springframework.boot:spring-boot-starter:4.0.5")
     implementation("org.springframework.boot:spring-boot-starter-web:4.0.5")
+    implementation("org.springframework.boot:spring-boot-starter-security:4.0.5")
+    implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server:4.0.5")
     compileOnly("org.springframework.boot:spring-boot-starter-data-jpa:4.0.5")
 
     // Tests

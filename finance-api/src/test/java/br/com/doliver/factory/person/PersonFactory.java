@@ -6,14 +6,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import br.com.doliver.database.entity.PersonEntity;
-import br.com.doliver.database.repository.PersonRepository;
+import br.com.doliver.database.repository.impl.PersonSpringDataRepository;
 import br.com.leonardoferreira.jbacon.JBacon;
 
 @Component
 @RequiredArgsConstructor
 public class PersonFactory extends JBacon<PersonEntity> {
 
-    private final PersonRepository repository;
+    private final PersonSpringDataRepository repository;
 
     private static final String NAME = "Nome";
 
@@ -33,6 +33,6 @@ public class PersonFactory extends JBacon<PersonEntity> {
 
     @Override
     protected void persist(final PersonEntity person) {
-        repository.create(person);
+        repository.save(person);
     }
 }

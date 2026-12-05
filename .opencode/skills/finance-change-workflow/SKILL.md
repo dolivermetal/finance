@@ -37,7 +37,7 @@ Mudar o projeto Finance no menor ponto responsável, preservando contratos e pro
 1. **Contrato**: escreva ou ajuste o teste que expressa o comportamento esperado.
 2. **Domínio**: se houver novo conceito, crie interface em `br.com.doliver.domain`.
 3. **Entidade**: implemente a interface, mapeie colunas e valide no construtor.
-4. **Repositório**: use `CrudRepository` para CRUD simples; use `EntityManager` só quando o padrão existente exigir.
+4. **Repositório**: use Spring Data JPA (`JpaRepository`/`CrudRepository`) para leitura e escrita.
 5. **Serviço**: orquestre repositórios; mantenha retorno como interface de domínio.
 6. **API**: crie `Form` com adapter e `Response` somente leitura; mapeie erros para status corretos.
 7. **SQL**: se o schema mudar, atualize os scripts PostgreSQL e Oracle. Não há migração automática.
@@ -80,7 +80,8 @@ Linux/macOS/Git Bash:
 - Não introduza `@ControllerAdvice` sem alinhar o padrão de erro existente.
 - Não altere o nome de campos JSON sem verificar testes e clientes.
 - Não use `application/` nem `build.gradle.bkp` como referência.
-- Não commite credenciais reais.
+- Não commite credenciais reais nem `FINANCE_JWT_SECRET`.
+- Não adicione rota pública sem revisar `SecurityConfig`.
 
 ## Critério de pronto
 

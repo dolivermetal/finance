@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import br.com.doliver.database.entity.AccountEntity;
 import br.com.doliver.database.entity.PersonEntity;
 import br.com.doliver.database.repository.AccountRepository;
-import br.com.doliver.database.repository.PersonRepository;
+import br.com.doliver.database.repository.impl.PersonSpringDataRepository;
 import br.com.leonardoferreira.jbacon.JBacon;
 
 @Component
@@ -18,7 +18,7 @@ public class AccountFactory extends JBacon<AccountEntity> {
 
     private final AccountRepository repository;
 
-    private final PersonRepository personRepository;
+    private final PersonSpringDataRepository personRepository;
 
     private static final String ALIAS = "Apelido";
     private static final String NAME = "Nome";
@@ -46,7 +46,7 @@ public class AccountFactory extends JBacon<AccountEntity> {
     protected void persist(final AccountEntity account) {
         final PersonEntity person = account.getPerson();
         if (Objects.nonNull(person)) {
-            personRepository.create(person);
+            personRepository.save(person);
             account.setPerson(person);
         }
         repository.save(account);

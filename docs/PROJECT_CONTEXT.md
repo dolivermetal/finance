@@ -1,6 +1,6 @@
 # Contexto do projeto Finance
 
-> Documento de referência para humanos e agentes. Fatos verificados no código em 2026-11-22.
+> Documento de referência para humanos e agentes. Fatos verificados no código em 2026-12-05.
 > Regras operacionais ficam em `AGENTS.md`. Este arquivo explica o "porquê" e o "onde".
 
 ## 1. Resumo executivo
@@ -8,7 +8,7 @@
 O Finance é uma API REST de gestão financeira pessoal. Ela cadastra pessoas, contas, cartões de crédito, transações, extratos e registros de outbox. O projeto é um monorepo Gradle com dois módulos ativos:
 
 - `finance-core`: domínio, serviços, entidades JPA, repositórios e scripts SQL.
-- `finance-api`: aplicação Spring Boot, controllers REST, formulários, respostas e filtro de origem.
+- `finance-api`: aplicação Spring Boot, controllers REST, formulários, respostas e segurança JWT.
 
 O fluxo principal é:
 
@@ -22,7 +22,9 @@ Cliente HTTP
   -> PostgreSQL
 ```
 
-Não há autenticação, mensageria ativa, migração automática de banco nem endpoints para todos os conceitos do domínio.
+Há autenticação JWT com refresh token em cookie. Não há permissionamento por dono, rate limiting,
+mensageria ativa, migração automática de banco nem endpoints para todos os conceitos do domínio. O
+detalhe da autenticação fica em `docs/AUTH.md`.
 
 ## 2. Stack verificada
 
@@ -33,6 +35,9 @@ Não há autenticação, mensageria ativa, migração automática de banco nem e
 | Spring Boot | 4.0.5 | ambos os `build.gradle.kts` |
 | Web | Spring Web MVC | `spring-boot-starter-web` |
 | Persistência | Spring Data JPA / Hibernate | `spring-boot-starter-data-jpa` |
+| Segurança | Spring Security + OAuth2 Resource Server | `spring-boot-starter-security`, `spring-boot-starter-oauth2-resource-server` |
+| Token | JWT HS256, access 15 min, refresh 7 dias | `JwtService`, `AuthService`, `SecurityConfig` |
+| Hash de senha | BCrypt custo 12 | `BcryptPasswordHasher` |
 | Banco principal | PostgreSQL | `finance-core/src/main/resources/application.yml` |
 | Driver Oracle | `ojdbc11:23.26.1.0.0` declarado | `finance-core/build.gradle.kts` |
 | Lombok | 1.18.44 | ambos os `build.gradle.kts` |
@@ -52,20 +57,21 @@ finance/
 │   ├── src/main/java/br/com/doliver/
 │   │   ├── domain/                # interfaces de domínio + enums
 │   │   ├── database/entity/       # entidades JPA
-│   │   ├── database/repository/   # interfaces de repositório
-│   │   └── service/               # regras de aplicação
+│   │   ├── database/repository/   # repositórios Spring Data
+│   │   └── service/               # regras de aplicação e auth
 │   ├── src/main/resources/
 │   │   ├── application.yml
 │   │   ├── database-user-creation.sql
-│   │   └── migration/{postgres,oracle}/V1_create.sql
+│   │   └── migration/{postgres,oracle}/V1_create.sql, V2_auth.sql
 │   └── src/test/java/br/com/doliver/
 │       ├── factory/               # fábricas de teste
 │       └── service/               # testes unitários
 ├── finance-api/                   # API REST
 │   ├── src/main/java/br/com/doliver/
 │   │   ├── ApiApplication.java
-│   │   ├── config/                # OriginFilter, FilterConfig, ApiConfig
-│   │   ├── controller/            # Person, Account, Outbox, FilterOrigin
+│   │   ├── config/                # SecurityConfig, ApiConfig
+│   │   ├── controller/            # Person, Account, Outbox, Auth
+│   │   ├── security/              # JWT, cookie de refresh, entry point
 │   │   └── dto/{form,response}/   # contratos HTTP
 │   ├── src/main/resources/application.yml
 │   └── src/test/java/br/com/doliver/
@@ -94,8 +100,8 @@ Fatos importantes:
 
 1. **Domínio** (`br.com.doliver.domain`): interfaces como `Person`, `Account`, `CreditCard`, `Transaction`, `Statement` e `Outbox`. Não dependem de Spring.
 2. **Entidades JPA** (`br.com.doliver.database.entity`): implementam as interfaces de domínio. Concentram mapeamento e validação básica no construtor.
-3. **Repositórios** (`br.com.doliver.database.repository`): interfaces Spring Data `CrudRepository` ou implementações com `EntityManager`.
-4. **Serviços** (`br.com.doliver.service`): orquestram repositórios e regras de aplicação. Recebem e devolvem interfaces de domínio.
+3. **Repositórios** (`br.com.doliver.database.repository`): interfaces Spring Data JPA. Não há mais implementações com `EntityManager`.
+4. **Serviços** (`br.com.doliver.service`): orquestram repositórios e regras de aplicação. Recebem e devolvem interfaces de domínio. `AuthService` e `RefreshTokenManager` concentram autenticação.
 5. **Controllers** (`br.com.doliver.controller`): convertem HTTP em `Form`, chamam serviços e convertem o domínio em `Response`.
 6. **Form/Response** (`br.com.doliver.dto`): `Form` implementa a interface de domínio por meio de um `record` adapter privado; `Response` é um DTO de saída somente leitura.
 
@@ -107,7 +113,7 @@ Exemplo: `POST /accounts`.
 AccountController.create(AccountForm)
   -> form.asAccount()                  # AccountFormToAccountAdapter implements Account
   -> AccountService.create(account, personCode)
-  -> PersonRepository.findByCode(personCode)   # busca a pessoa
+  -> PersonSpringDataRepository.findByCode(personCode)   # busca a pessoa
   -> new AccountEntity(account, personEntity)   # valida alias, person, code
   -> AccountRepository.save(entity)
   -> new AccountResponse(account)               # DTO de saída
@@ -118,6 +124,8 @@ AccountController.create(AccountForm)
 - Não há `@ControllerAdvice` nem handler global.
 - Cada controller usa `try/catch` local.
 - `IllegalArgumentException` normalmente vira `400 Bad Request` em `PersonController` e `AccountController`.
+- `AuthController` mapeia validação para `400`, credencial inválida para `401`, login duplicado para `409`, CSRF ausente para `403` e erro inesperado para `500`.
+- Rotas protegidas sem token válido recebem `401` do `RestAuthenticationEntryPoint`.
 - `OutboxController` não trata `IllegalArgumentException`; qualquer erro vira `500 Internal Server Error`.
 - `EntityNotFoundException` em `OutboxService.find` não é tratada como `404`; o catch genérico do controller devolve `500`.
 - UUID inválido em `GET /persons/{code}` ou `GET /accounts/{code}` lança `IllegalArgumentException` dentro do serviço e vira `500`.
@@ -134,10 +142,14 @@ AccountController.create(AccountForm)
 | Transação | `Transaction` | `TransactionEntity` | `id`, `code` (UUID), `referenceDate`, `amount`, `category`, `description`, `creationDate`, `updateDate` | 1:N extratos |
 | Extrato | `Statement` | `StatementEntity` | `id`, `code` (UUID), `account`, `creditCard`, `referenceDate`, `balance`, `transaction`, `creationDate` | N:1 conta, cartão e transação |
 | Outbox | `Outbox` | `OutboxEntity` | `id`, `code` (UUID), `topic`, `metadata`, `integrationStatus`, `creationDate`, `updateDate` | Sem relação JPA |
+| Credencial | `Credential` | `CredentialEntity` | `id`, `personId`, `login`, `passwordHash`, `active`, `creationDate`, `updateDate` | 1:1 pessoa (FK por ID) |
+| Refresh token | `RefreshToken` | `RefreshTokenEntity` | `id`, `tokenHash`, `family`, `credentialId`, `expiration`, `revocationDate`, `creationDate` | N:1 credencial (FK por ID) |
 
 ```text
 Person 1 --- N Account
 Person 1 --- N CreditCard
+Person 1 --- 1 Credential
+Credential 1 --- N RefreshToken
 Account 1 --- N Statement
 CreditCard 1 --- N Statement
 Transaction 1 --- N Statement
@@ -159,6 +171,8 @@ Ponto importante: `Transaction` **não** referencia `Account` nem `CreditCard`. 
 | `CreditCardEntity` | `alias` não nulo/vazio; `person` não nulo | Nenhum; `code` não é validado |
 | `TransactionEntity` | `amount` não nulo e > 0; `description` não nula/vazia | `code` UUID aleatório; `category` = `OTHERS` |
 | `OutboxEntity` | `topic` não nulo/vazio; `metadata` não nula/vazia | `code` UUID aleatório; `integrationStatus` = `"W"` |
+| `CredentialEntity` | `personId`, `login` e `passwordHash` não nulos/vazios | `active` = `"Y"` no construtor de criação |
+| `RefreshTokenEntity` | `tokenHash`, `family`, `credentialId` e `expiration` não nulos/vazios | Nenhum |
 | `StatementEntity` | Nenhuma validação | Nenhum |
 
 As validações lançam `IllegalArgumentException`. Não há Bean Validation (`@Valid`, `@NotNull`) nos DTOs.
@@ -195,6 +209,11 @@ O script PostgreSQL `migration/postgres/V1_create.sql` cria:
 - `finance.statement`
 - `finance.outbox`
 
+O script `migration/postgres/V2_auth.sql` adiciona:
+
+- `finance.credential`
+- `finance.refresh_token`
+
 Padrões de nomenclatura:
 
 | Prefixo | Significado | Exemplo |
@@ -208,13 +227,17 @@ Padrões de nomenclatura:
 | `des_` | descrição | `des_transaction` |
 | `jsn_` | JSON serializado | `jsn_metadata` |
 
+Credenciais e refresh tokens seguem os mesmos prefixos: `des_login` e `des_password_hash` para a
+credencial; `cod_token_hash` e `cod_family` para o refresh token.
+
 UUIDs são armazenados como `varchar(40)` no PostgreSQL, não como tipo `uuid` nativo. Todas as entidades com `cod_*` UUID — `PersonEntity`, `AccountEntity`, `CreditCardEntity`, `TransactionEntity`, `OutboxEntity` e `StatementEntity` — usam `@JdbcTypeCode(SqlTypes.VARCHAR)` para alinhar o mapeamento ao schema manual.
 
 ### 6.3 Migrações
 
 - Não há Flyway, Liquibase nem `spring.sql.init`.
 - `V1_create.sql` é manual e começa com `drop table if exists` para `statement`, `transaction`, `account`, `credit_card`, `person` e `outbox`. Executá-lo apaga dados.
-- Existe um script Oracle separado, com schema `finance_adm`, sequences, synonyms e tablespaces. Ele não é executado pela aplicação.
+- `V2_auth.sql` cria `credential` e `refresh_token`. Ele deve rodar depois do `V1_create.sql`.
+- Existe um script Oracle separado por versão, com schema `finance_adm`, sequences, synonyms e tablespaces. Ele não é executado pela aplicação.
 - O script Oracle e o PostgreSQL divergem em tipos e tamanhos. Exemplo: `ind_integration_status` é `bpchar(1)` no PostgreSQL e `varchar2(20)` no Oracle.
 
 ### 6.4 Testes de persistência
@@ -237,8 +260,14 @@ O H2 não substitui um PostgreSQL real. Tipos, constraints, sequences e comporta
 
 ### 7.1 Endpoints
 
+Todas as rotas abaixo exigem `Authorization: Bearer <access token>`, exceto as rotas `/auth/*`.
+
 | Método | Caminho | Corpo/entrada | Sucesso | Erros observáveis | Observações |
 | --- | --- | --- | --- | --- | --- |
+| POST | `/auth/register` | `RegisterForm`: `name`, `login`, `password` | 201 + `PersonResponse` | 400 para validação; 409 para login duplicado | Não autentica automaticamente |
+| POST | `/auth/login` | `LoginForm`: `login`, `password` | 200 + `TokenResponse` e `Set-Cookie` | 400 para entrada inválida; 401 para credencial inválida | Refresh token só no cookie |
+| POST | `/auth/refresh` | Cookie de refresh + `X-Requested-With` | 200 + `TokenResponse` e `Set-Cookie` | 401 para token inválido/expirado/reusado; 403 sem header CSRF | Rotação estrita |
+| POST | `/auth/logout` | Cookie de refresh + `X-Requested-With` | 204 e cookie limpo | 403 sem header CSRF | Funciona com access token expirado |
 | POST | `/persons` | `PersonForm`: `code`, `name` | 200 + `PersonResponse` | 400 para `IllegalArgumentException`; 500 para o resto | `code` é obrigatório na entidade; nome ausente pode gerar NPE e 500 |
 | GET | `/persons/{code}` | UUID no path | 200 + `PersonResponse` | 404 se o serviço devolver `null`; 500 para UUID inválido ou erro | Usa `PersonSpringDataRepository` |
 | POST | `/accounts` | `AccountForm`: `code`, `alias`, `person_code` | 200 + `AccountResponse` | 400 para validação; 500 se a pessoa não existir | `person_code` é snake_case via `@JsonNaming` |
@@ -246,34 +275,42 @@ O H2 não substitui um PostgreSQL real. Tipos, constraints, sequences e comporta
 | GET | `/accounts/{code}` | UUID no path | 200 + `AccountResponse` | 404 se `null`; 500 para UUID inválido ou erro | — |
 | POST | `/outbox` | `OutboxForm`: `topic`, `metadata` | 200 + `OutboxResponse` | 500 para qualquer erro | Não há 400 específico |
 | GET | `/outbox/{id}` | `Long` no path | 200 + `OutboxResponse` | 500 quando não encontrado | O 404 é inalcançável: `EntityNotFoundException` cai no catch genérico |
-| GET | `/origin` | header `origin` | 200 + JSON manual | 401 para origem não permitida; 412 sem header | Filtro cobre apenas `/origin/*` |
 
 ### 7.2 Contratos JSON
 
 - `AccountForm` e `OutboxForm` usam `@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)`.
-- `PersonForm` não usa a anotação; espera `code` e `name` em camelCase.
-- As respostas (`PersonResponse`, `AccountResponse`, `OutboxResponse`) são camelCase.
+- `PersonForm`, `RegisterForm` e `LoginForm` não usam a anotação; esperam camelCase.
+- As respostas (`PersonResponse`, `AccountResponse`, `OutboxResponse`, `TokenResponse`) são camelCase.
+- `TokenResponse` expõe `accessToken`, `tokenType` e `expiresIn`. O refresh token nunca aparece no corpo.
 - `finance-api/src/main/resources/application.yml` tenta configurar `property-naming-strategy=SNAKE_CASE`, mas a linha não é uma propriedade YAML válida. O naming global não deve ser considerado ativo.
 - `OutboxResponse` expõe `datCreation` (nome do campo) e preenche `integrationStatus` com `outbox.getMetadata()` por engano.
 
-### 7.3 Filtro de origem
+### 7.3 Segurança
 
-`OriginFilter` é registrado por `FilterConfig` apenas para `FilterOriginController.BASE_PATH + "/*"`, ou seja, `/origin/*`.
+`SecurityConfig` define a cadeia:
 
-- Allowlist fixa: `"teste"`.
-- Sem header `Origin`: 412 Precondition Failed.
-- Header presente e não permitido: 401 Unauthorized.
-- Header permitido: segue a cadeia.
-- Caminhos ignorados: `/actuator/`, `/swagger-ui/`, `/v3/api-docs` (mas não há actuator/swagger configurados).
+- `POST /auth/register`, `/auth/login`, `/auth/refresh` e `/auth/logout` são públicos.
+- Qualquer outra rota exige `Authorization: Bearer <access token>`.
+- Sessão é `STATELESS`; não há login por formulário.
+- CSRF do Spring é desativado; refresh e logout usam `X-Requested-With: XMLHttpRequest` e cookie
+  `SameSite=Strict`.
+- CORS aceita origens de `security.cors.allowed-origins` (padrão `http://localhost:3000`) com
+  credenciais.
 
-O filtro não protege `/persons`, `/accounts` ou `/outbox`. Não há CORS configurado, autenticação ou autorização.
+O access token é JWT HS256 com `iss`, `aud`, `sub` (código da pessoa), `jti`, `typ=access`, emitido
+para 15 minutos. O refresh token é opaco, persistido como hash SHA-256 e válido por 7 dias. Reuso de
+token revogado revoga a família inteira.
+
+Não há permissionamento por dono nem rate limiting. Ver `docs/AUTH.md`.
 
 ## 8. Serviços
 
 | Serviço | Métodos | Comportamento |
 | --- | --- | --- |
-| `PersonService` | `create(Person)`, `find(String)` | Cria via `PersonRepository` (EntityManager); busca via `PersonSpringDataRepository`. O `PostgresPersonRepository.findByCode` existe, mas não é usado. |
-| `AccountService` | `create(Account, UUID)`, `find(String)`, `list()` | Busca a pessoa por código, monta `AccountEntity` e salva. `list()` converte o `Iterable` em `ArrayList`. |
+| `PersonService` | `create(Person)`, `find(String)` | Cria e busca via `PersonSpringDataRepository`. Não há mais `PersonRepository` nem `PostgresPersonRepository`. |
+| `AccountService` | `create(Account, UUID)`, `find(String)`, `list()` | Busca a pessoa por código via `PersonSpringDataRepository`, monta `AccountEntity` e salva. `list()` converte o `Iterable` em `ArrayList`. |
+| `AuthService` | `register`, `login`, `refresh`, `logout` | Normaliza login, valida senha, cria pessoa/credencial, emite e rotaciona refresh tokens. |
+| `RefreshTokenManager` | `issue`, `findForUpdate`, `revoke`, `revokeFamily`, `cleanupExpiredTokens` | Gera token opaco, persiste hash, aplica lock pessimista e limpa tokens antigos. |
 | `CreditCardService` | `create(CreditCard)` | Salva `CreditCardEntity`. Não há controller. |
 | `TransactionService` | `create(Transaction)` | Salva `TransactionEntity`. Não há controller. |
 | `OutboxService` | `create(Outbox)`, `create(TransactionEntity)`, `find(Long)` | Cria outbox; a sobrecarga de transação usa o tópico `br.com.doliver.finance.transactions` e `transaction.toString()` como metadata. `find` lança `EntityNotFoundException`. |
@@ -312,6 +349,9 @@ Depois, aplicar manualmente:
 
 1. `finance-core/src/main/resources/database-user-creation.sql` (cria usuário e database).
 2. `finance-core/src/main/resources/migration/postgres/V1_create.sql` (cria schema e tabelas).
+3. `finance-core/src/main/resources/migration/postgres/V2_auth.sql` (cria credenciais e refresh tokens).
+
+A API também exige `FINANCE_JWT_SECRET` com pelo menos 32 bytes.
 
 O `docker-compose.yml` também sobe Zookeeper, broker Kafka, Schema Registry e Control Center, mas a aplicação não usa Kafka.
 
@@ -326,26 +366,28 @@ O `docker-compose.yml` também sobe Zookeeper, broker Kafka, Schema Registry e C
 
 ## 10. Testes
 
-Estado atual verificado: **34 testes, 0 falhas**.
+Estado atual verificado: **48 testes, 0 falhas**.
 
 | Módulo | Classe | Testes |
 | --- | --- | --- |
 | core | `AccountServiceTest` | 6 |
+| core | `AuthServiceTest` | 7 |
 | core | `CreditCardServiceTest` | 3 |
 | core | `OutboxServiceTest` | 2 |
 | core | `PersonServiceTest` | 4 |
 | core | `TransactionServiceTest` | 5 |
 | api | `AccountControllerTest` | 6 |
-| api | `FilterOriginControllerTest` | 3 |
+| api | `AuthControllerTest` | 10 |
 | api | `PersonControllerTest` | 5 |
 
 Padrões:
 
 - Testes unitários de serviço usam JUnit 6, Mockito e factories em `finance-core/src/test/java/br/com/doliver/factory`.
 - Testes de API usam `IntegrationTestConfig` com `@SpringBootTest(webEnvironment = RANDOM_PORT)`, `@ActiveProfiles("test")` e REST Assured.
+- `IntegrationTestConfig` registra e autentica um usuário antes de cada teste. Use `givenAuthenticated()` nas rotas protegidas e `givenWithRefreshCookie()` nos fluxos de refresh.
 - O perfil `test` usa H2, `ddl-auto: create-drop` e console H2 habilitado.
 - Não há Testcontainers nem teste contra PostgreSQL real.
-- `AccountControllerTest.shouldListAccounts` assume que as contas criadas aparecem nas posições `[2]` e `[3]`; isso é frágil e depende de estado/ordem.
+- `AccountControllerTest.shouldListAccounts` busca pelo código da conta, sem depender de índice.
 - `finance-core/src/test/resources/application-test.yml` está vazio; a configuração efetiva de teste da API fica em `finance-api/src/test/resources/application-test.yml`.
 
 ## 11. Kafka e outbox
@@ -371,13 +413,14 @@ O `Outbox` é apenas persistência:
 | Severidade | Problema | Evidência | Impacto | Direção |
 | --- | --- | --- | --- | --- |
 | Alta | Sem Flyway/Liquibase; `V1_create.sql` destrutivo | `migration/postgres/V1_create.sql` começa com `drop table` | Schema drift e perda de dados em execução manual | Adotar migração versionada; separar script de reset |
-| Alta | Sem autenticação/autorização | nenhum security config | Qualquer cliente acessa dados financeiros | Adicionar Spring Security/API key e testes |
-| Alta | `OriginFilter` só cobre `/origin/*` e allowlist fixa `"teste"` | `FilterConfig`, `OriginFilter` | Falsa sensação de proteção; não é CORS global | Mover para configuração global ou remover |
+| Alta | Registro aberto | `POST /auth/register` é público | Qualquer pessoa cria conta e acessa a API | Exigir convite, aprovação ou verificação de e-mail |
+| Alta | Sem permissionamento por dono | rotas protegidas só verificam autenticação | Usuário lê e altera recursos de outros | Adicionar vínculo `person` e checagem por recurso |
+| Alta | Sem rate limiting | `AuthController` não limita tentativas | Força bruta de senha e abuso de refresh | Limitar login, registro e refresh por IP/login |
+| Média | Access token não revogável | JWT stateless de 15 min | Token roubado vale até expirar | Reduzir TTL ou adicionar denylist |
+| Média | Sem rotação de chave JWT | um único `security.jwt.secret` | Vazamento exige troca coordenada | Suportar múltiplos `kid` e rotação |
 | Média | `GET /outbox/{id}` nunca devolve 404 | `OutboxService.find` lança `EntityNotFoundException`; controller captura `Exception` | Cliente recebe 500 para recurso inexistente | Mapear `EntityNotFoundException` para 404 |
 | Média | `OutboxResponse.integrationStatus` recebe `metadata` | `OutboxResponse` linha 24 | Resposta incorreta | Usar `outbox.getIntegrationStatus()` |
-| Média | `PersonService.find` usa repositório diferente do create | `PersonService` vs `PostgresPersonRepository` | Comportamento inconsistente e código morto | Padronizar um repositório |
 | Média | Testes só com H2; sem PostgreSQL real | `application-test.yml` | Divergências de dialeto passam despercebidas | Adicionar Testcontainers |
-| Média | `AccountControllerTest.shouldListAccounts` depende de posição `[2]` | teste linha 165 | Teste frágil/ordem implícita | Buscar por código em vez de índice |
 | Baixa | `property-naming-strategy=SNAKE_CASE` inválido no YAML | `finance-api/src/main/resources/application.yml` linha 7 | Naming global não aplicado | Usar `property-naming-strategy: SNAKE_CASE` ou remover |
 | Baixa | `StatementEntity` faz cast direto de domínio para entidade | `StatementEntity` construtor | `ClassCastException` se outro adapter for usado | Receber entidades ou usar mapper explícito |
 | Baixa | `CreditCardEntity` não valida `code` | construtor | Erro de banco em vez de 400 | Validar como Account/Person |
@@ -393,8 +436,9 @@ O `Outbox` é apenas persistência:
 | Como o projeto é montado? | `settings.gradle.kts`, `finance-core/build.gradle.kts`, `finance-api/build.gradle.kts` |
 | Como a API sobe? | `ApiApplication.java`, `finance-api/src/main/resources/application.yml`, README |
 | Como um endpoint funciona? | `controller/`, `dto/form/`, `dto/response/`, `service/` |
-| Como o banco é criado? | `application.yml`, `database-user-creation.sql`, `migration/postgres/V1_create.sql` |
+| Como o banco é criado? | `application.yml`, `database-user-creation.sql`, `migration/postgres/V1_create.sql`, `V2_auth.sql` |
 | Como o domínio se relaciona? | `domain/`, `database/entity/`, `docs/finance.xml` |
+| Como a autenticação funciona? | `docs/AUTH.md`, `SecurityConfig`, `AuthController`, `AuthService`, `JwtService` |
 | Como testar? | `finance-core/src/test`, `finance-api/src/test`, `application-test.yml` |
 | O que é outbox? | `OutboxEntity`, `OutboxService`, `OutboxController`, `docker-compose.yml` |
 | Quais são os riscos? | seção 12 deste documento |
@@ -408,6 +452,10 @@ O `Outbox` é apenas persistência:
 - **Transação**: lançamento financeiro com valor, categoria e descrição.
 - **Extrato**: associação entre transação e conta ou cartão, com saldo e data de referência.
 - **Outbox**: tabela de eventos pendentes de integração; hoje sem publicação.
+- **Credencial**: login e hash de senha vinculados a uma pessoa.
+- **Access token**: JWT de curta duração enviado no cabeçalho `Authorization`.
+- **Refresh token**: token opaco de longa duração guardado em cookie `HttpOnly`; renova o access token.
+- **Família de refresh token**: conjunto de tokens ligados pela mesma sessão; reuso revoga a família.
 - **Form**: DTO de entrada que se adapta a uma interface de domínio.
 - **Response**: DTO de saída construído a partir do domínio.
 - **Steering**: instrução persistente que orienta o comportamento de agentes; neste repo, `AGENTS.md` e este documento.
