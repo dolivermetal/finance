@@ -13,7 +13,6 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 
 import br.com.doliver.database.entity.PersonEntity;
-import br.com.doliver.database.repository.PersonRepository;
 import br.com.doliver.database.repository.impl.PersonSpringDataRepository;
 import br.com.doliver.domain.Person;
 import br.com.doliver.factory.PersonFactory;
@@ -25,16 +24,13 @@ class PersonServiceTest {
     private PersonService service;
 
     @Mock
-    private PersonRepository repository;
-
-    @Mock
-    private PersonSpringDataRepository springDataRepository;
+    private PersonSpringDataRepository repository;
 
     @BeforeEach
     void setup() {
-        this.repository = Mockito.spy(PersonRepository.class);
+        this.repository = Mockito.mock(PersonSpringDataRepository.class);
         this.factory = new PersonFactory();
-        this.service = new PersonService(repository, springDataRepository);
+        this.service = new PersonService(repository);
     }
 
     @Test
@@ -43,7 +39,7 @@ class PersonServiceTest {
     void shouldCreatePersonWithSuccess() {
         final Person person = factory.getDefault();
 
-        Mockito.when(repository.create(Mockito.any(PersonEntity.class)))
+        Mockito.when(repository.save(Mockito.any(PersonEntity.class)))
             .thenReturn(new PersonEntity(person));
 
         final Person personCreated = service.create(person);
@@ -53,7 +49,7 @@ class PersonServiceTest {
                 + "informado"),
             () -> assertNotNull(personCreated.getId(), "ID da pessoa não deve ser nulo"),
             () -> Mockito.verify(repository, Mockito.times(1))
-                .create(Mockito.any(PersonEntity.class))
+                .save(Mockito.any(PersonEntity.class))
         );
     }
 
@@ -65,7 +61,7 @@ class PersonServiceTest {
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> service.create(person)),
             () -> Mockito.verify(repository, Mockito.never())
-                .create(Mockito.any(PersonEntity.class))
+                .save(Mockito.any(PersonEntity.class))
         );
     }
 
@@ -77,7 +73,7 @@ class PersonServiceTest {
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> service.create(person)),
             () -> Mockito.verify(repository, Mockito.never())
-                .create(Mockito.any(PersonEntity.class))
+                .save(Mockito.any(PersonEntity.class))
         );
     }
 
@@ -87,7 +83,7 @@ class PersonServiceTest {
         assertAll(
             () -> assertThrows(NullPointerException.class, () -> service.create(null)),
             () -> Mockito.verify(repository, Mockito.never())
-                .create(Mockito.any(PersonEntity.class))
+                .save(Mockito.any(PersonEntity.class))
         );
     }
 

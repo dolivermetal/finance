@@ -1,6 +1,5 @@
 package br.com.doliver.controller;
 
-import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import java.util.List;
 import org.apache.http.HttpStatus;
@@ -37,7 +36,7 @@ class AccountControllerTest extends IntegrationTestConfig {
         final PersonEntity personEntity = personFactory.create();
         form.setPersonCode(personEntity.getCode());
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -59,7 +58,7 @@ class AccountControllerTest extends IntegrationTestConfig {
         final PersonEntity personEntity = personFactory.create();
         form.setPersonCode(personEntity.getCode());
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -81,7 +80,7 @@ class AccountControllerTest extends IntegrationTestConfig {
         final PersonEntity personEntity = personFactory.create();
         form.setPersonCode(personEntity.getCode());
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -100,7 +99,7 @@ class AccountControllerTest extends IntegrationTestConfig {
     void shouldSearchAccount() {
         final AccountEntity entity = factory.create();
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -134,7 +133,7 @@ class AccountControllerTest extends IntegrationTestConfig {
     @Test
     @DisplayName("Deve retornar NotFound ao consultar uma conta inexistente")
     void shouldReturnNotFoundWhenTryToSearchAnAccountWhoNotExists() {
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -152,7 +151,7 @@ class AccountControllerTest extends IntegrationTestConfig {
         final List<AccountEntity> entities = factory.create(2);
         // FIXME: avaliar como limpar o banco antes dessa execução
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -162,9 +161,9 @@ class AccountControllerTest extends IntegrationTestConfig {
             .log()
             .all()
             .statusCode(HttpStatus.SC_OK)
-            .body("[2].id", Matchers.is(entities.get(0)
-                .getId()
-                .intValue())
+            .body("code", Matchers.hasItem(entities.get(0)
+                .getCode()
+                .toString())
             );
     }
 }

@@ -1,6 +1,5 @@
 package br.com.doliver.controller;
 
-import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import org.apache.http.HttpStatus;
 import org.hamcrest.Matchers;
@@ -26,7 +25,7 @@ class PersonControllerTest extends IntegrationTestConfig {
     void shouldCreatePerson() {
         final PersonForm form = formFactory.getDefault();
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -45,7 +44,7 @@ class PersonControllerTest extends IntegrationTestConfig {
     void shouldReturnBadRequestWhenCreatePersonWithoutName() {
         final PersonForm form = formFactory.getWithEmptyName();
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -64,7 +63,7 @@ class PersonControllerTest extends IntegrationTestConfig {
     void shouldReturnBadRequestWhenCreatePersonWithoutCode() {
         final PersonForm form = formFactory.getWithoutCode();
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -83,7 +82,7 @@ class PersonControllerTest extends IntegrationTestConfig {
     void shouldSearchPerson() {
         final PersonEntity entity = factory.create();
 
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)
@@ -105,7 +104,7 @@ class PersonControllerTest extends IntegrationTestConfig {
     @Test
     @DisplayName("Deve retornar NotFound ao consultar uma pessoa inexistente")
     void shouldReturnNotFoundWhenTryToSearchPersonWhoNotExists() {
-        RestAssured.given()
+        givenAuthenticated()
             .log()
             .all()
             .contentType(ContentType.JSON)

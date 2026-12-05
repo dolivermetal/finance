@@ -24,7 +24,10 @@ PostgreSQL
 - **PostgreSQL** armazena pessoas, contas, cartões, transações, extratos e registros de outbox.
 - Os módulos são compilados e testados pelo Gradle. A API depende de `finance-core`.
 
-A API inclui endpoints para pessoas (`/persons`), contas (`/accounts`) e outbox (`/outbox`). Cada recurso oferece operações conforme seu controller.
+A API inclui endpoints para pessoas (`/persons`), contas (`/accounts`), outbox (`/outbox`) e
+autenticação (`/auth`). Cada recurso oferece operações conforme seu controller. Todas as rotas
+exigem access token JWT, exceto `/auth/register`, `/auth/login`, `/auth/refresh` e `/auth/logout`.
+O detalhe fica em `docs/AUTH.md`.
 
 Kafka e serviços relacionados aparecem no `docker-compose.yml`, mas a integração Kafka ainda não está ativa na aplicação: `KafkaConfig` está vazio e as propriedades Kafka estão comentadas.
 
@@ -35,6 +38,8 @@ Kafka e serviços relacionados aparecem no `docker-compose.yml`, mas a integraç
 - **Spring Boot 4.0.5**
 - **Spring Web MVC** para a API REST
 - **Spring Data JPA / Hibernate** para persistência
+- **Spring Security + OAuth2 Resource Server** com JWT HS256 e refresh token em cookie
+- **BCrypt** (custo 12) para hash de senha
 - **PostgreSQL** como banco principal; o módulo core também declara o driver Oracle
 - **JUnit 6**, **Mockito**, **REST Assured**, **WireMock** e **H2** para testes
 - **Checkstyle** e **PMD** para análise estática
@@ -50,7 +55,11 @@ Inicie o PostgreSQL:
 docker compose up -d postgres
 ```
 
-Configure o banco e o usuário conforme `finance-core/src/main/resources/database-user-creation.sql`. A conexão da aplicação está em `finance-core/src/main/resources/application.yml`.
+Configure o banco e o usuário conforme `finance-core/src/main/resources/database-user-creation.sql`.
+Aplique depois `migration/postgres/V1_create.sql` e `migration/postgres/V2_auth.sql`. A conexão da
+aplicação está em `finance-core/src/main/resources/application.yml`.
+
+Defina `FINANCE_JWT_SECRET` com pelo menos 32 bytes antes de subir a API.
 
 Execute a API:
 
@@ -102,6 +111,7 @@ O projeto tem uma camada de orientação para agentes:
 
 - `AGENTS.md`: regras operacionais, comandos e riscos conhecidos.
 - `docs/PROJECT_CONTEXT.md`: análise detalhada de arquitetura, domínio, endpoints, persistência, testes e dívidas técnicas.
+- `docs/AUTH.md`: desenho da autenticação, configuração, fluxos, testes e riscos pendentes.
 - `.opencode/agents/project-explainer.md`: agente somente leitura que explica o projeto.
 - `.opencode/skills/finance-project-guide/SKILL.md`: visão geral sob demanda.
 - `.opencode/skills/finance-change-workflow/SKILL.md`: fluxo de mudança segura por camada.

@@ -16,7 +16,7 @@ import org.mockito.Mockito;
 import br.com.doliver.database.entity.AccountEntity;
 import br.com.doliver.database.entity.PersonEntity;
 import br.com.doliver.database.repository.AccountRepository;
-import br.com.doliver.database.repository.PersonRepository;
+import br.com.doliver.database.repository.impl.PersonSpringDataRepository;
 import br.com.doliver.domain.Account;
 import br.com.doliver.factory.AccountFactory;
 import br.com.doliver.factory.PersonFactory;
@@ -31,12 +31,12 @@ class AccountServiceTest {
     private AccountRepository repository;
 
     @Mock
-    private PersonRepository personRepository;
+    private PersonSpringDataRepository personRepository;
 
     @BeforeEach
     void setup() {
         this.repository = Mockito.spy(AccountRepository.class);
-        this.personRepository = Mockito.spy(PersonRepository.class);
+        this.personRepository = Mockito.spy(PersonSpringDataRepository.class);
 
         final PersonFactory personFactory = new PersonFactory();
 

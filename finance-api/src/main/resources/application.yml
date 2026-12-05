@@ -6,6 +6,20 @@ spring:
   jackson:
     property-naming-strategy=SNAKE_CASE
 
+security:
+  jwt:
+    secret: ${FINANCE_JWT_SECRET}
+    issuer: finance-api
+    access-ttl: PT15M
+    refresh-ttl: PT168H
+  refresh-cookie:
+    name: ${FINANCE_REFRESH_COOKIE:__Secure-finance_refresh}
+    secure: ${FINANCE_REFRESH_COOKIE_SECURE:true}
+    same-site: Strict
+    path: /auth
+  cors:
+    allowed-origins: ${FINANCE_ALLOWED_ORIGINS:http://localhost:3000}
+
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} app=${spring.application.name} tid=[%X{X-B3-TraceId:-},%X{X-B3-SpanId:-},%X{X-Span-Export:-}] -%5p ${PID:- } --- [%15.15thread] %-40.40logger{39} : M=%M, %m%n"

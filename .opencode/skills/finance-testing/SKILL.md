@@ -14,7 +14,7 @@ Escolher o teste certo, no módulo certo, com o padrão já usado no repositóri
 | Tipo | Módulo | Base | Quando usar |
 | --- | --- | --- | --- |
 | Unitário de serviço | `finance-core` | JUnit 6 + Mockito | Regra de serviço, orquestração, validação de entidade |
-| Integração de API | `finance-api` | `@SpringBootTest(RANDOM_PORT)` + REST Assured + H2 | Contrato HTTP, status, JSON, filtro |
+| Integração de API | `finance-api` | `@SpringBootTest(RANDOM_PORT)` + REST Assured + H2 | Contrato HTTP, status, JSON, autenticação |
 | Persistência real | inexistente | — | Não há Testcontainers; considere adicionar para PostgreSQL |
 
 ## Onde colocar
@@ -33,12 +33,12 @@ Escolher o teste certo, no módulo certo, com o padrão já usado no repositóri
 class PersonServiceTest {
 
     private PersonService service;
-    private PersonRepository repository;
+    private PersonSpringDataRepository repository;
 
     @BeforeEach
     void setup() {
-        this.repository = Mockito.spy(PersonRepository.class);
-        this.service = new PersonService(repository, springDataRepository);
+        this.repository = Mockito.mock(PersonSpringDataRepository.class);
+        this.service = new PersonService(repository);
     }
 
     @Test
@@ -64,7 +64,7 @@ class PersonControllerTest extends IntegrationTestConfig {
     @Test
     @DisplayName("Deve criar uma pessoa")
     void shouldCreatePerson() {
-        RestAssured.given()
+        givenAuthenticated()
             .contentType(ContentType.JSON)
             .body(form)
             .when()
@@ -75,7 +75,8 @@ class PersonControllerTest extends IntegrationTestConfig {
 }
 ```
 
-- `IntegrationTestConfig` já configura `@SpringBootTest(RANDOM_PORT)`, `@ActiveProfiles("test")` e a porta do REST Assured.
+- `IntegrationTestConfig` já configura `@SpringBootTest(RANDOM_PORT)`, `@ActiveProfiles("test")`, a porta do REST Assured e um usuário autenticado.
+- Use `givenAuthenticated()` nas rotas protegidas e `givenWithRefreshCookie()` em refresh/logout.
 - Use factories para montar corpos válidos.
 - Verifique status e campos JSON relevantes.
 - Teste 400/404 quando o contrato permitir.
@@ -103,7 +104,7 @@ Linux/macOS/Git Bash:
 - H2 com `MODE=PostgreSQL` não prova compatibilidade com PostgreSQL real.
 - `ddl-auto: create-drop` cria o schema pelo mapeamento, não pelos scripts SQL. Divergências de tipo passam despercebidas.
 - Testes de API compartilham o mesmo contexto H2; evite depender de ordem.
-- `AccountControllerTest.shouldListAccounts` assume posições `[2]` e `[3]`; não copie esse padrão. Busque pelo código.
+- Testes de auth usam cookie `finance_refresh_test` e `X-Requested-With: XMLHttpRequest`.
 - `finance-core/src/test/resources/application-test.yml` está vazio; a configuração efetiva da API está no módulo `finance-api`.
 - Não use `Thread.sleep`; prefira asserção determinística.
 - Não teste detalhe interno de entidade se o contrato de serviço já cobre o comportamento.

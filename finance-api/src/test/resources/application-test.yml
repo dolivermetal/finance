@@ -13,6 +13,15 @@ spring:
   h2:
     console.enabled: true
 
+security:
+  jwt:
+    secret: finance-test-secret-with-at-least-32-bytes
+  refresh-cookie:
+    name: finance_refresh_test
+    secure: false
+  cors:
+    allowed-origins: http://localhost:3000
+
 logging:
   level:
     root: INFO
